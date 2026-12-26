@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "tmd.ember",
+  "name": "Ember",
+  "version": "0.1.0",
+  "author": "TimExcellent",
+  "license": "MIT",
+  "description": "A dark amber theme and a blue-channel filter for the whole desktop, with an optional overnight schedule.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Ember", "description": "Toggle amber mode or schedule it for the night.",
+    "category": "Appearance", "allowMultiple": false, "defaultSection": "right"
+  }
+}
