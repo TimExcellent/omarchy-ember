@@ -3,48 +3,17 @@
 import datetime as dt
 import fcntl
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import subprocess as sp
 import sys
-import tempfile
 
 home = Path.home()
 root = Path(__file__).resolve().parent
 state = home / ".local/state/omarchy/ember"
-current = state.parent / "current"
-themes = home / ".config/omarchy/themes"
-stock = Path(os.getenv("OMARCHY_PATH", "/usr/share/omarchy")) / "themes"
-name = "ember-night"
-folder = themes / name
-prefs = state / "settings.json"
-
-
-def prepare():
-    # Materialize only on explicit use. Never overwrite a user's theme.
-    if folder.exists():
-        if folder.is_symlink() or not (folder / ".tmd-ember").is_file():
-            raise ValueError(f"Unmanaged theme at {folder}")
-        return
-    if (stock / name).exists():
-        raise ValueError(f"{name} already exists in stock themes")
-    themes.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=themes) as tmp:
-        dest = Path(tmp) / name
-        shutil.copytree(root / "theme", dest)
-        bg = dest / "backgrounds"
-        bg.mkdir()
-        for source, target in [("0-launch.webp", "1-launch.webp"),
-                               ("3-industrial-moon.webp", "2-industrial-moon.webp")]:
-            image = stock / "ristretto/backgrounds" / source
-            if image.is_file():
-                shutil.copyfile(image, bg / target)
-        if not any(bg.iterdir()):
-            raise ValueError("Ember requires the stock Ristretto backgrounds")
-        (dest / ".tmd-ember").touch()
-        dest.rename(folder)
+effect = root / "ember.frag"
+prefs = state / "filter.json"
 
 
 def save(data):
@@ -72,24 +41,23 @@ def shader():
         ["hyprctl", "-j", "getoption", "decoration:screen_shader"]))["str"]
 
 
-def switch(data, night):
-    before = (current / "theme.name").read_text().strip()
-    if night == (before == name):
-        return
-    if night:
-        if shader() not in ("", "[[EMPTY]]"):
-            raise ValueError("Another screen shader is active. Disable it first.")
-        prepare()
-        data["previous"] = before
-        save(data)
-        target = name
+def switch(before, enabled):
+    if before == str(effect) and not enabled:
+        value = "''"
+    elif enabled and before in ("", "[[EMPTY]]"):
+        if not effect.is_file():
+            raise ValueError("Ember shader is missing")
+        # Encode every path byte as a Lua decimal escape, including quotes.
+        value = "'" + "".join(f"\\{byte:03d}" for byte in bytes(effect)) + "'"
+    elif enabled and before != str(effect):
+        raise ValueError("Another screen shader is active. Disable it first.")
     else:
-        target = data.get("previous", "tokyo-night")
-    if not target or "/" in target or target in (".", "..") or (not night and target == name):
-        raise ValueError("Invalid theme name")
-    sp.run(["omarchy", "theme", "set", target], check=True)
-    if (current / "theme.name").read_text().strip() != target:
-        raise ValueError("Theme changed during switch")
+        return
+    command = "hl.config({ decoration = { screen_shader = " + value + " } })"
+    sp.run(["hyprctl", "eval", command], check=True, stdout=sp.DEVNULL)
+    after = shader()
+    if (enabled and after != str(effect)) or (not enabled and after not in ("", "[[EMPTY]]")):
+        raise ValueError("Hyprland did not apply the requested filter change")
 
 
 def main(args):
@@ -98,16 +66,14 @@ def main(args):
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = json.loads(prefs.read_text()) if prefs.exists() else {}
         cmd = args[0] if args else "status"
-        if cmd == "prepare":
-            prepare()
-            return
+        before = shader()
+        active = before == str(effect)
         if cmd == "status":
-            print(json.dumps(dict(data, theme=(current / "theme.name").read_text().strip(),
-                                  shader=shader()), indent=2))
+            print(json.dumps(dict(data, active=active, shader=before), indent=2))
             return
         if cmd == "schedule":
             if args[1:] == ["off"] or (len(args) == 1 and data.get("auto")):
-                data["auto"] = False
+                data.update(auto=False, active=active)
                 save(data)
                 return
             if len(args) == 3:
@@ -116,17 +82,26 @@ def main(args):
                 raise ValueError("Use schedule HH:MM HH:MM or schedule off")
             data.update(auto=True, boundary=None)
         elif cmd not in ("on", "off", "toggle", "tick"):
-            raise ValueError("Use on, off, toggle, schedule, status or prepare")
+            raise ValueError("Use on, off, toggle, schedule, or status")
         now = dt.datetime.now()
         boundary, night = phase(now, data.setdefault("start", "21:00"),
                                 data.setdefault("end", "07:00"))
-        if cmd == "tick" and (not data.get("auto") or data.get("boundary") == boundary):
-            return
-        if cmd in ("on", "off", "toggle"):
-            active = (current / "theme.name").read_text().strip() == name
+        if cmd == "tick":
+            if not data.get("auto") or data.get("boundary") == boundary:
+                # Reloading Hyprland clears runtime settings. Restore only
+                # an explicitly enabled filter and yield to competing shaders.
+                if not data.get("active") or active:
+                    return
+                night = before in ("", "[[EMPTY]]")
+        elif cmd in ("on", "off", "toggle"):
             night = not active if cmd == "toggle" else cmd == "on"
-        switch(data, night)
-        data["boundary"] = boundary
+        if cmd == "tick" and night and before not in ("", "[[EMPTY]]", str(effect)):
+            # Skip this period instead of nagging or replacing another filter.
+            data.update(active=False, boundary=boundary)
+            save(data)
+            return
+        switch(before, night)
+        data.update(active=night, boundary=boundary)
         save(data)
 
 

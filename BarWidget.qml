@@ -17,14 +17,8 @@ BarWidget {
 
     Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
     FileView {
-        path: root.base + "current/theme.name"
-        watchChanges: true
-        onFileChanged: reload()
-        onLoaded: root.lit = text().trim() === "ember-night"
-    }
-    FileView {
         id: settingsFile
-        path: root.base + "ember/settings.json"
+        path: root.base + "ember/filter.json"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -32,6 +26,7 @@ BarWidget {
         onLoaded: {
             try {
                 const data = JSON.parse(text())
+                root.lit = data.active === true
                 root.startTime = data.start || "21:00"
                 root.endTime = data.end || "07:00"
                 root.scheduled = data.auto === true
@@ -55,26 +50,16 @@ BarWidget {
     }
     Timer {
         interval: 30000
-        running: root.scheduled
+        running: root.scheduled || root.lit
         repeat: true
         triggeredOnStart: true
-        property string checked: ""
-        onRunningChanged: if (!running) checked = ""
-        onTriggered: {
-            const now = new Date()
-            const time = Qt.formatTime(now, "HH:mm")
-            const tag = Qt.formatDate(now, "yyyy-MM-dd") + (time >= root.startTime) + (time >= root.endTime)
-            if (checked !== tag && !job.running) {
-                checked = tag
-                root.runEmber("tick")
-            }
-        }
+        onTriggered: root.runEmber("tick")
     }
     WidgetButton {
         id: button
         anchors.fill: parent
         bar: root.bar
-        text: (root.lit ? "󰃠" : "󰃟") + (root.scheduled ? " 󰥔" : "")
+        text: (root.lit ? "󰃠" : "󰃟") + (root.scheduled ? (root.vertical ? "\n󰥔" : " 󰥔") : "")
         tooltipText: root.scheduled ? strings.t("auto").arg(root.startTime).arg(root.endTime) : strings.t("manual")
         onPressed: function(mouseButton) {
             if (mouseButton === Qt.LeftButton) root.runEmber("toggle")

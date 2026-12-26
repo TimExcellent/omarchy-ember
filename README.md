@@ -1,73 +1,64 @@
 # Ember
 
-Ember is an Omarchy bar widget for a dark, amber desktop. The theme gives terminal text, highlights and status colours distinct roles. A Hyprland screen shader also covers composited content such as web pages, photos and apps that use their own colours.
+A screen-wide blue-channel filter for Omarchy. Toggle it from the bar, use a keyboard shortcut or set an overnight schedule. Ember works with your current theme and wallpaper.
 
-![Ember palette preview on a plain background](preview.png)
+![Ember filter and colour comparison](preview.png)
 
-## Quick install
+## Install
 
-Run `omarchy plugin add https://github.com/TimExcellent/omarchy-ember.git --enable`. The widget starts in manual mode. No shortcut is added automatically. The theme is installed on first activation.
+```sh
+omarchy plugin add https://github.com/TimExcellent/omarchy-ember.git --enable
+```
 
-## Use
+Requires Omarchy Shell, a Lua-configured Hyprland with `hyprctl eval` and Python 3.10+. Tested on Omarchy 4.6.3 with Hyprland 0.57.2. No additional theme, internet service or background daemon is needed.
 
-Click the half-sun to switch on or off. The full sun means Ember is active. Right-click to enable or disable the local 21:00–07:00 schedule. A clock appears when scheduling is on. Enabling applies the current period immediately. Disabling keeps the current theme. A manual change lasts until the next boundary. Leave the widget enabled for automatic switching. It checks local time every 30 seconds while scheduled, including after waking from sleep.
+## Controls
 
-The controller also works from a terminal.
+- Click the half-sun in the bar to turn the filter on. Click the full sun to turn it off.
+- Right-click to enable the 21:00–07:00 local schedule. A clock appears. Right-click again to stop scheduling and keep the current state.
+- A manual toggle overrides the schedule until the next scheduled change. Enabling a schedule applies the current period immediately.
+
+To choose different hours or control Ember from the terminal, run these commands individually.
 
 ```sh
 cd ~/.config/omarchy/plugins/tmd.ember
-./ember toggle
 ./ember schedule 22:30 06:45
+./ember status
+./ember toggle
 ./ember schedule off
 ./ember off
-./ember status
 ```
 
-For a shortcut, check `omarchy menu keybindings --print` first. If free, add this line to `~/.config/hypr/bindings.lua` and check `hyprctl reload` and `hyprctl configerrors`.
+For an optional shortcut, check `omarchy menu keybindings --print` for conflicts. If available, add this line to `~/.config/hypr/bindings.lua`, then run `hyprctl reload` and `hyprctl configerrors`.
 
 ```lua
-o.bind("SUPER + ALT + N", "Toggle Ember", "$HOME/.config/omarchy/plugins/tmd.ember/ember toggle")
+o.bind("SUPER + ALT + N", "Toggle Ember filter", "$HOME/.config/omarchy/plugins/tmd.ember/ember toggle")
 ```
 
-## Dependencies and local installation
+## How it works
 
-Tested on Omarchy 4.6.3 with Hyprland 0.57.2, Omarchy Shell (Quickshell), Python 3.11+ and the stock Ristretto backgrounds. Review the code first. For a local install run these commands from the extracted project directory.
+Ember sets Hyprland's runtime screen shader. It leaves pixels with no blue component unchanged, maps white to amber, and gives saturated blue a copper tint so blue links remain visible. All composited outputs are affected. Some colours will look alike. Switch off for colour-sensitive work.
+
+The shader writes zero to the blue channel. Physical panel emissions depend on the display. Hardware cursors, screen captures, direct scanout and content outside the session may bypass the effect. Ember leaves brightness, night light and theme selection alone.
+
+Hyprland has one screen shader slot. Ember refuses to replace another active shader and skips a scheduled activation if the slot is busy. While the filter or schedule is enabled, the widget checks every 30 seconds for schedule changes and restores an active filter after a configuration reload. Keep the widget enabled for this behaviour. Preferences live in `~/.local/state/omarchy/ember/filter.json`.
+
+## Upgrade from 0.1
+
+Version 0.2 removes the theme installer and switcher. Before upgrading, disable the old schedule and toggle the old Ember Night theme off. Its theme-local shader will otherwise occupy the shader slot. Back up the old local theme directory before installing the optional, separate [Ember Night palette](https://github.com/TimExcellent/omarchy-ember-night-theme). Version 0.2 uses a separate preferences file and starts in manual mode.
+
+## Remove
 
 ```sh
-dest="$HOME/.config/omarchy/plugins/tmd.ember"
-omarchy plugin validate . &&
-mkdir -p "$HOME/.config/omarchy/plugins" &&
-mkdir "$dest" &&
-cp -r manifest.json BarWidget.qml i18n theme ember "$dest/" &&
-chmod +x "$dest/ember" &&
-omarchy-shell shell rescanPlugins &&
-omarchy plugin enable tmd.ember --section right
+~/.config/omarchy/plugins/tmd.ember/ember schedule off
+~/.config/omarchy/plugins/tmd.ember/ember off
+omarchy plugin remove tmd.ember
 ```
 
-## Colour choices
+Remove the optional shortcut if you added it. If the plugin was already removed, `hyprctl reload` clears residual runtime settings.
 
-| Role | RGB hex | Purpose |
-| --- | --- | --- |
-| Background | #140900 | Low, warm shadow |
-| Body | #ffc400 | Amber reading text, 12.30 to 1 contrast against the background |
-| Selection | #592900 | Dark copper under light text |
-| Error | #ff4800 | Vermilion |
-| Success | #a6ce00 | Yellow-green |
-| Warning | #ffda00 | Bright gold |
-| Blue ANSI slot | #e98b00 | Ochre links and directory names |
+## Checks
 
-Every RGB entry ends in 00. The shader leaves these entries alone, maps pure blue to copper so blue text stays visible against black, caps white at amber and outputs zero blue. Some other colours will look alike. Switch off for colour-sensitive work. This affects all Hyprland outputs. Screen captures, hardware cursors, direct scanout and content outside the session may bypass the shader. Zero digital blue does not establish zero blue wavelengths from the panel. Brightness and the existing night-light settings are left alone.
+Run `omarchy plugin validate .`, `python3 -B -m unittest -v` and `glslangValidator ember.frag`. Preview the bar widget with `omarchy agent look plugin .`.
 
-## Files, removal and recovery
-
-On first use Ember copies its theme including a small Hyprland Lua module and shader to `~/.config/omarchy/themes/ember-night`. It copies Launch and Industrial Moon locally from Omarchy's Ristretto theme. No wallpaper is bundled or downloaded. A pre-existing unrelated theme or active screen shader blocks activation from the controller. Avoid combining with another scheduler. Settings and the previous theme name live in `~/.local/state/omarchy/ember`. Switching uses the standard Omarchy theme command, including its normal app, browser and splash retints. Omarchy remembers the wallpaper.
-
-Use the widget or controller to save the previous theme. Picking Ember Night directly from the theme menu bypasses that step. If necessary, run `omarchy theme set tokyo-night` to recover. To uninstall, disable scheduling, switch off, remove the optional binding and run `omarchy plugin remove tmd.ember`. The two directories above can then be removed after checking for personal edits. Updates preserve the installed theme. Move its folder aside while off and run `./ember prepare` to regenerate from the current plugin version.
-
-## Development
-
-Run `python3 -B -m unittest -v`, `glslangValidator theme/ember.frag`, `omarchy plugin validate .` and `omarchy agent look plugin .`. After `./ember prepare`, preview with `omarchy agent look theme ~/.config/omarchy/themes/ember-night`. The preview simulates the theme before screen filtering.
-
-## License
-
-Ember is available under the [MIT license](LICENSE). The preview was rendered with Omarchy's theme preview tool on a plain background. Ristretto wallpaper files are read from your own installation and remain subject to their original terms.
+[MIT license](LICENSE)

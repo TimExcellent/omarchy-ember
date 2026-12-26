@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "tmd.ember",
   "name": "Ember",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "TimExcellent",
   "license": "MIT",
-  "description": "A dark amber theme and a blue-channel filter for the whole desktop, with an optional overnight schedule.",
+  "description": "Filter blue from the desktop with a Hyprland screen shader. Toggle it from the bar or schedule local hours on any theme.",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {
